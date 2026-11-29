@@ -322,67 +322,172 @@ async function handlePurchase(e) {
 
 async function loadAllReports() {
   try {
-    // 1. Weekday leftover
-    const wRes = await fetch(`${API_BASE}/api/reports/weekday-leftover`);
-    const wData = await wRes.json();
-    const wBody = document.querySelector("#tbl-weekday tbody");
-    if (wBody) {
-      wBody.innerHTML = wData.map(r => `
-        <tr>
-          <td><strong>${r.item_name}</strong></td>
-          <td>${r.weekday}</td>
-          <td>${r.sessions_count}</td>
-          <td><span style="color: ${r.avg_leftover_pct > 20 ? '#dc2626' : '#16a34a'}"><strong>${r.avg_leftover_pct}%</strong></span></td>
-        </tr>
-      `).join("") || '<tr><td colspan="4" style="text-align:center;">No data</td></tr>';
-    }
-
-    // 2. Weekly wastage
-    const wasteRes = await fetch(`${API_BASE}/api/reports/weekly-wastage`);
-    const wasteData = await wasteRes.json();
-    const wasteBody = document.querySelector("#tbl-wastage tbody");
-    if (wasteBody) {
-      wasteBody.innerHTML = wasteData.map(r => `
-        <tr>
-          <td><strong>${r.item_name}</strong></td>
-          <td>${r.category}</td>
-          <td><strong style="color: #dc2626;">${r.total_wasted_qty}</strong></td>
-          <td>${r.unit}</td>
-        </tr>
-      `).join("") || '<tr><td colspan="4" style="text-align:center;">No wastage logged in past 7 days</td></tr>';
-    }
-
-    // 3. Vendor spend
-    const vRes = await fetch(`${API_BASE}/api/reports/vendor-spend`);
-    const vData = await vRes.json();
-    const vBody = document.querySelector("#tbl-vendor tbody");
-    if (vBody) {
-      vBody.innerHTML = vData.map(r => `
-        <tr>
-          <td><strong>${r.vendor_name}</strong></td>
-          <td>${r.purchase_month}</td>
-          <td>${r.total_orders}</td>
-          <td>₹${Number(r.total_spend).toLocaleString()}</td>
-        </tr>
-      `).join("") || '<tr><td colspan="4" style="text-align:center;">No purchases recorded</td></tr>';
-    }
-
-    // 4. Exam period cross-store join
-    const examRes = await fetch(`${API_BASE}/api/reports/exam-context-analysis`);
-    const examData = await examRes.json();
-    const examBody = document.querySelector("#tbl-exam tbody");
-    if (examBody) {
-      examBody.innerHTML = examData.comparison.map(r => `
-        <tr>
-          <td><strong>${r.period_type}</strong></td>
-          <td>${r.total_meals}</td>
-          <td><strong style="color: #2563eb;">${r.avg_leftover_pct}%</strong></td>
-        </tr>
-      `).join("") || '<tr><td colspan="3" style="text-align:center;">No comparison data yet</td></tr>';
-    }
+    await Promise.all([loadMealAnalytics(), loadPurchaseAnalytics()]);
   } catch (err) {
     console.error("Error loading reports:", err);
   }
+}
+
+function formatNumber(value) {
+  return Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+}
+
+function tableRows(rows, mapper, emptyMessage, columns) {
+  return rows.length ? rows.map(mapper).join("") :
+    `<tr><td colspan="${columns}" style="text-align:center;">${emptyMessage}</td></tr>`;
+}
+
+async function loadMealAnalytics() {
+  const res = await fetch(`${API_BASE}/api/analytics/meals`);
+  const data = await res.json();
+  const summary = data.summary || {};
+  document.getElementById("meal-summary-cards").innerHTML = `
+    <div class="summary-card"><span>Prepared</span><strong>${formatNumber(summary.total_prepared)}</strong></div>
+    <div class="summary-card"><span>Sold / consumed</span><strong>${formatNumber(summary.total_sold)}</strong></div>
+    <div class="summary-card"><span>Leftover</span><strong>${formatNumber(summary.total_leftover)}</strong></div>
+    <div class="summary-card"><span>Sales revenue</span><strong>₹${formatNumber(summary.total_revenue)}</strong></div>
+    <div class="summary-card"><span>Wasted</span><strong>${formatNumber(summary.total_wasted)}</strong></div>
+    <div class="summary-card"><span>Wastage %</span><strong>${formatNumber(summary.wastage_percentage)}%</strong></div>`;
+
+  document.getElementById("meal-item-table").innerHTML = tableRows(data.item_consumption || [],
+    r => `<tr><td>${r.item_name}</td><td>${formatNumber(r.qty_prepared)}</td><td>${formatNumber(r.qty_sold)}</td><td>${formatNumber(r.qty_leftover)}</td></tr>`,
+    "No meal data", 4);
+  document.getElementById("meal-trend-table").innerHTML = tableRows(data.trends || [],
+    r => `<tr><td>${r.meal_date}</td><td>${formatNumber(r.qty_prepared)}</td><td>${formatNumber(r.qty_sold)}</td><td>${formatNumber(r.qty_leftover)}</td></tr>`,
+    "No meal trends", 4);
+  document.getElementById("wastage-item-table").innerHTML = tableRows(data.wastage_by_item || [],
+    r => `<tr><td>${r.item_name}</td><td>${formatNumber(r.qty_wasted)}</td></tr>`, "No wastage data", 2);
+  document.getElementById("wastage-reason-table").innerHTML = tableRows(data.wastage_by_reason || [],
+    r => `<tr><td>${r.reason_code}</td><td>${formatNumber(r.qty_wasted)}</td></tr>`, "No wastage reasons", 2);
+  document.getElementById("wastage-trend-table").innerHTML = tableRows(data.wastage_trends || [],
+    r => `<tr><td>${r.meal_date}</td><td>${formatNumber(r.qty_wasted)}</td></tr>`, "No wastage trends", 2);
+  renderAnalyticsBars("meal-consumption-chart", data.item_consumption || [], "item_name", "qty_sold", "Sold");
+  renderAnalyticsBars("meal-wastage-chart", data.wastage_by_item || [], "item_name", "qty_wasted", "Wasted");
+}
+
+async function loadPurchaseAnalytics() {
+  const res = await fetch(`${API_BASE}/api/analytics/purchases`);
+  const data = await res.json();
+  const summary = data.summary || {};
+  document.getElementById("purchase-summary-cards").innerHTML = `
+    <div class="summary-card"><span>Total expenditure</span><strong>₹${formatNumber(summary.total_expenditure)}</strong></div>
+    <div class="summary-card"><span>Total purchases</span><strong>${formatNumber(summary.total_purchases)}</strong></div>`;
+  document.getElementById("purchase-material-table").innerHTML = tableRows(data.by_material || [],
+    r => `<tr><td>${r.material_name}</td><td>${formatNumber(r.qty_purchased)} ${r.unit}</td><td>₹${formatNumber(r.total_expenditure)}</td></tr>`,
+    "No purchase data", 3);
+  document.getElementById("purchase-vendor-table").innerHTML = tableRows(data.by_vendor || [],
+    r => `<tr><td>${r.vendor_name}</td><td>${formatNumber(r.purchase_count)}</td><td>₹${formatNumber(r.total_expenditure)}</td></tr>`,
+    "No vendor data", 3);
+  document.getElementById("purchase-month-table").innerHTML = tableRows(data.monthly || [],
+    r => `<tr><td>${r.purchase_month}</td><td>${formatNumber(r.purchase_count)}</td><td>₹${formatNumber(r.total_expenditure)}</td></tr>`,
+    "No monthly data", 3);
+  document.getElementById("purchase-history-table").innerHTML = tableRows(data.history || [],
+    r => `<tr><td>${r.purchase_date}</td><td>${r.vendor_name}</td><td>${r.material_name}</td><td>${formatNumber(r.qty_purchased)} ${r.unit}</td><td>₹${formatNumber(r.cost)}</td></tr>`,
+    "No purchase history", 5);
+  renderAnalyticsBars("purchase-material-chart", data.by_material || [], "material_name", "total_expenditure", "Spent", "₹");
+}
+
+function switchAnalyticsTab(tabName) {
+  document.querySelectorAll(".analytics-tab").forEach(tab => {
+    const selected = tab.id === `analytics-${tabName}`;
+    tab.classList.toggle("active", selected);
+    tab.hidden = !selected;
+  });
+  document.querySelectorAll(".secondary-tab").forEach(tab => {
+    const selected = tab.dataset.analyticsTab === tabName;
+    tab.classList.toggle("active", selected);
+    tab.setAttribute("aria-selected", String(selected));
+  });
+}
+
+const chatHistory = { meals: [], purchases: [] };
+
+function renderAnalyticsBars(elementId, rows, labelKey, valueKey, metricLabel, prefix = "") {
+  const container = document.getElementById(elementId);
+  if (!container) return;
+  const max = Math.max(...rows.map(row => Number(row[valueKey]) || 0), 0);
+  if (!rows.length || !max) {
+    container.innerHTML = `<p class="chart-empty">No ${metricLabel.toLowerCase()} data available.</p>`;
+    return;
+  }
+  container.innerHTML = rows.slice(0, 5).map(row => {
+    const value = Number(row[valueKey]) || 0;
+    const width = Math.max((value / max) * 100, 2);
+    return `<div class="chart-row">
+      <span class="chart-label" title="${escapeHtml(row[labelKey])}">${escapeHtml(row[labelKey])}</span>
+      <span class="chart-track"><span class="chart-bar" style="width:${width}%"></span></span>
+      <strong class="chart-value">${escapeHtml(prefix)}${formatNumber(value)}</strong>
+    </div>`;
+  }).join("");
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;").replaceAll("'", "&#039;");
+}
+
+function appendChatMessage(context, role, content) {
+  const container = document.getElementById(`${context === "meals" ? "meal" : "purchase"}-chat-messages`);
+  const message = document.createElement("div");
+  message.className = `chat-message ${role}`;
+  message.innerHTML = content;
+  container.appendChild(message);
+  container.scrollTop = container.scrollHeight;
+}
+
+function renderStructuredReport(report) {
+  let html = `<h4>${escapeHtml(report.title)}</h4>`;
+  if (report.date_range) html += `<div class="report-range">${escapeHtml(report.date_range)}</div>`;
+  if (report.summary && Object.keys(report.summary).length) {
+    html += `<div class="report-summary">${Object.entries(report.summary).map(([key, value]) =>
+      `<div><span>${escapeHtml(key)}</span><strong>${escapeHtml(typeof value === "number" ? formatNumber(value) : value)}</strong></div>`
+    ).join("")}</div>`;
+  }
+  if (report.table) {
+    html += `<div class="chat-table-wrap"><table><thead><tr>${report.table.columns.map(c => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead><tbody>`;
+    html += report.table.rows.length ? report.table.rows.map(row =>
+      `<tr>${row.map(cell => `<td>${escapeHtml(typeof cell === "number" ? formatNumber(cell) : cell)}</td>`).join("")}</tr>`
+    ).join("") : `<tr><td colspan="${report.table.columns.length}">No matching records found.</td></tr>`;
+    html += `</tbody></table></div>`;
+  }
+  html += `<p class="report-explanation">${escapeHtml(report.explanation || "")}</p>`;
+  return html;
+}
+
+async function sendChat(event, context) {
+  event.preventDefault();
+  const inputId = context === "meals" ? "meal-chat-input" : "purchase-chat-input";
+  const input = document.getElementById(inputId);
+  const question = input.value.trim();
+  if (!question) return;
+  const priorHistory = chatHistory[context].slice(-6);
+  appendChatMessage(context, "user", `<p>${escapeHtml(question)}</p>`);
+  chatHistory[context].push({ role: "user", content: question });
+  input.value = "";
+  appendChatMessage(context, "assistant loading", "<p>Analyzing records...</p>");
+  try {
+    const res = await fetch(`${API_BASE}/api/analytics/assistant`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ context, question, history: priorHistory })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Failed to generate report");
+    const container = document.getElementById(`${context === "meals" ? "meal" : "purchase"}-chat-messages`);
+    container.querySelector(".chat-message.loading")?.remove();
+    appendChatMessage(context, "assistant", renderStructuredReport(data.report));
+    chatHistory[context].push({ role: "assistant", report: data.report });
+  } catch (err) {
+    const container = document.getElementById(`${context === "meals" ? "meal" : "purchase"}-chat-messages`);
+    container.querySelector(".chat-message.loading")?.remove();
+    appendChatMessage(context, "assistant", `<p>${escapeHtml(err.message)}</p>`);
+  }
+}
+
+function clearChat(context) {
+  chatHistory[context] = [];
+  document.getElementById(`${context === "meals" ? "meal" : "purchase"}-chat-messages`).innerHTML = "";
 }
 
 async function loadAuditLogs() {

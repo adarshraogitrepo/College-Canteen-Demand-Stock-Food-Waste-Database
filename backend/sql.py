@@ -221,3 +221,145 @@ def clear_operational_logs():
             return {"status": "ok", "message": "MySQL operational logs cleared."}
 
 
+def get_meal_analytics():
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT
+                    (SELECT COALESCE(SUM(qty_prepared), 0) FROM meal_log) AS total_prepared,
+                    (SELECT COALESCE(SUM(qty_sold), 0) FROM meal_log) AS total_sold,
+                    (SELECT COALESCE(SUM(leftover_qty), 0) FROM meal_log) AS total_leftover,
+                    (SELECT COALESCE(SUM(qty_sold * price_per_unit), 0) FROM meal_log) AS total_revenue,
+                    (SELECT COALESCE(SUM(qty_wasted), 0) FROM wastage_log) AS total_wasted
+            """)
+            summary = cur.fetchone()
+
+            cur.execute("""
+                SELECT fi.name AS item_name,
+                       SUM(ml.qty_prepared) AS qty_prepared,
+                       SUM(ml.qty_sold) AS qty_sold,
+                       SUM(ml.leftover_qty) AS qty_leftover
+                FROM meal_log ml
+                JOIN food_item fi ON fi.item_id = ml.item_id
+                GROUP BY fi.item_id, fi.name
+                ORDER BY qty_sold DESC
+            """)
+            item_consumption = cur.fetchall()
+
+            cur.execute("""
+                SELECT m.meal_date, SUM(ml.qty_prepared) AS qty_prepared,
+                       SUM(ml.qty_sold) AS qty_sold, SUM(ml.leftover_qty) AS qty_leftover
+                FROM meal_log ml
+                JOIN meal m ON m.meal_id = ml.meal_id
+                GROUP BY m.meal_date
+                ORDER BY m.meal_date DESC
+                LIMIT 30
+            """)
+            trends = list(reversed(cur.fetchall()))
+
+            cur.execute("""
+                SELECT fi.name AS item_name, SUM(w.qty_wasted) AS qty_wasted
+                FROM wastage_log w
+                JOIN meal_log ml ON ml.log_id = w.log_id
+                JOIN food_item fi ON fi.item_id = ml.item_id
+                GROUP BY fi.item_id, fi.name
+                ORDER BY qty_wasted DESC
+            """)
+            wastage_by_item = cur.fetchall()
+
+            cur.execute("""
+                SELECT w.reason_code, SUM(w.qty_wasted) AS qty_wasted
+                FROM wastage_log w
+                GROUP BY w.reason_code
+                ORDER BY qty_wasted DESC
+            """)
+            wastage_by_reason = cur.fetchall()
+
+            cur.execute("""
+                SELECT m.meal_date, SUM(w.qty_wasted) AS qty_wasted
+                FROM wastage_log w
+                JOIN meal_log ml ON ml.log_id = w.log_id
+                JOIN meal m ON m.meal_id = ml.meal_id
+                GROUP BY m.meal_date
+                ORDER BY m.meal_date DESC
+                LIMIT 30
+            """)
+            wastage_trends = list(reversed(cur.fetchall()))
+
+            prepared = float(summary["total_prepared"] or 0)
+            wasted = float(summary["total_wasted"] or 0)
+            summary["wastage_percentage"] = round((wasted * 100.0 / prepared), 2) if prepared else 0
+
+            return {
+                "summary": summary,
+                "item_consumption": item_consumption,
+                "trends": trends,
+                "wastage_by_item": wastage_by_item,
+                "wastage_by_reason": wastage_by_reason,
+                "wastage_trends": wastage_trends
+            }
+
+
+def get_purchase_analytics():
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT COALESCE(SUM(cost), 0) AS total_expenditure,
+                       COUNT(*) AS total_purchases
+                FROM purchase
+            """)
+            summary = cur.fetchone()
+
+            cur.execute("""
+                SELECT rm.name AS material_name, rm.unit,
+                       SUM(p.qty_purchased) AS qty_purchased,
+                       SUM(p.cost) AS total_expenditure
+                FROM purchase p
+                JOIN raw_material rm ON rm.material_id = p.material_id
+                GROUP BY rm.material_id, rm.name, rm.unit
+                ORDER BY total_expenditure DESC
+            """)
+            by_material = cur.fetchall()
+
+            cur.execute("""
+                SELECT v.name AS vendor_name,
+                       COUNT(p.purchase_id) AS purchase_count,
+                       SUM(p.cost) AS total_expenditure
+                FROM purchase p
+                JOIN vendor v ON v.vendor_id = p.vendor_id
+                GROUP BY v.vendor_id, v.name
+                ORDER BY total_expenditure DESC
+            """)
+            by_vendor = cur.fetchall()
+
+            cur.execute("""
+                SELECT p.purchase_date, v.name AS vendor_name,
+                       rm.name AS material_name, rm.unit,
+                       p.qty_purchased, p.cost, p.batch_no
+                FROM purchase p
+                JOIN vendor v ON v.vendor_id = p.vendor_id
+                JOIN raw_material rm ON rm.material_id = p.material_id
+                ORDER BY p.purchase_date DESC, p.purchase_id DESC
+                LIMIT 50
+            """)
+            history = cur.fetchall()
+
+            cur.execute("""
+                SELECT DATE_FORMAT(p.purchase_date, '%Y-%m') AS purchase_month,
+                       COUNT(*) AS purchase_count, SUM(p.cost) AS total_expenditure
+                FROM purchase p
+                GROUP BY DATE_FORMAT(p.purchase_date, '%Y-%m')
+                ORDER BY purchase_month DESC
+                LIMIT 24
+            """)
+            monthly = list(reversed(cur.fetchall()))
+
+            return {
+                "summary": summary,
+                "by_material": by_material,
+                "by_vendor": by_vendor,
+                "history": history,
+                "monthly": monthly
+            }
+
+
