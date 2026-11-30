@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Canteen Demand, Stock & Food-Waste System</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=analytics-layout-20261129-2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -271,83 +271,92 @@
 
     <!-- TAB 4: ANALYTICS & REPORTS -->
     <section id="tab-reports" class="tab-panel">
-      <div class="reports-header">
-        <h2>SQL Views & Analytical Reports (No ML)</h2>
-        <button class="btn btn-outline" onclick="loadAllReports()">🔄 Refresh Reports</button>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <h3>📅 Weekday Leftover % (View)</h3>
-          <p class="hint">Aggregated from <code>view_weekday_leftover_pct</code>.</p>
-          <div class="table-wrap">
-            <table id="tbl-weekday">
-              <thead>
-                <tr>
-                  <th>Item</th>
-                  <th>Weekday</th>
-                  <th>Sessions</th>
-                  <th>Avg Leftover %</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>🗑️ 7-Day Food Wastage (View)</h3>
-          <p class="hint">Aggregated from <code>view_recent_weekly_wastage</code>.</p>
-          <div class="table-wrap">
-            <table id="tbl-wastage">
-              <thead>
-                <tr>
-                  <th>Item</th>
-                  <th>Category</th>
-                  <th>Total Wasted</th>
-                  <th>Unit</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
+      <div class="analytics-header">
+        <h2>Analytics & Reports</h2>
+        <div class="secondary-tabs" role="tablist" aria-label="Analytics sections">
+          <button class="secondary-tab active" role="tab" aria-selected="true" aria-controls="analytics-meals" data-analytics-tab="meals" onclick="switchAnalyticsTab('meals')">Meals & Wastage</button>
+          <button class="secondary-tab" role="tab" aria-selected="false" aria-controls="analytics-purchases" data-analytics-tab="purchases" onclick="switchAnalyticsTab('purchases')">Raw Purchases</button>
         </div>
       </div>
 
-      <div class="grid-2 mt-20">
-        <div class="card">
-          <h3>💰 Monthly Vendor Spend (View)</h3>
-          <p class="hint">Aggregated from <code>view_monthly_vendor_spend</code>.</p>
-          <div class="table-wrap">
-            <table id="tbl-vendor">
-              <thead>
-                <tr>
-                  <th>Vendor</th>
-                  <th>Month</th>
-                  <th>Orders</th>
-                  <th>Total Spend (₹)</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
+      <div id="analytics-meals" class="analytics-tab active" role="tabpanel">
+        <div class="analytics-layout">
+          <div class="analytics-dashboard">
+            <div class="summary-cards" id="meal-summary-cards"></div>
+            <div class="analytics-columns">
+              <section class="analytics-section">
+                <h3>Meals</h3>
+                <div class="analytics-chart" id="meal-consumption-chart" aria-label="Food item consumption chart"></div>
+                <div class="mini-table-wrap">
+                  <table><thead><tr><th>Food item</th><th>Prepared</th><th>Sold</th><th>Leftover</th></tr></thead><tbody id="meal-item-table"></tbody></table>
+                </div>
+                <div class="mini-table-wrap">
+                  <table><thead><tr><th>Date</th><th>Prepared</th><th>Sold</th><th>Leftover</th></tr></thead><tbody id="meal-trend-table"></tbody></table>
+                </div>
+              </section>
+              <section class="analytics-section">
+                <h3>Wastage</h3>
+                <div class="analytics-chart" id="meal-wastage-chart" aria-label="Wastage by food item chart"></div>
+                <div class="mini-table-wrap">
+                  <table><thead><tr><th>Food item</th><th>Quantity wasted</th></tr></thead><tbody id="wastage-item-table"></tbody></table>
+                </div>
+                <div class="mini-table-wrap">
+                  <table><thead><tr><th>Reason</th><th>Quantity</th></tr></thead><tbody id="wastage-reason-table"></tbody></table>
+                </div>
+                <div class="mini-table-wrap">
+                  <table><thead><tr><th>Date</th><th>Wasted</th></tr></thead><tbody id="wastage-trend-table"></tbody></table>
+                </div>
+              </section>
+            </div>
           </div>
+          <aside class="chat-panel">
+            <div class="chat-header"><div><h3>AI Meals & Wastage Assistant</h3><p>Ask about meals, sales, leftovers and wastage</p></div><button class="chat-clear" onclick="clearChat('meals')" title="Clear chat history">Clear</button></div>
+            <div class="chat-messages" id="meal-chat-messages"></div>
+            <form class="chat-form" onsubmit="sendChat(event, 'meals')">
+              <input id="meal-chat-input" type="text" maxlength="500" placeholder="Ask a natural-language question..." required>
+              <button type="submit">Send</button>
+            </form>
+          </aside>
         </div>
+      </div>
 
-        <div class="card">
-          <h3>🎓 Exam Period vs Normal Days (Cross-Store Join)</h3>
-          <p class="hint">Application-layer join between MongoDB <code>DailyContext</code> and MySQL <code>meal_log</code>.</p>
-          <div class="table-wrap">
-            <table id="tbl-exam">
-              <thead>
-                <tr>
-                  <th>Period</th>
-                  <th>Total Meals</th>
-                  <th>Avg Leftover %</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
+      <div id="analytics-purchases" class="analytics-tab" role="tabpanel" hidden>
+        <div class="analytics-layout">
+          <div class="analytics-dashboard">
+            <div class="summary-cards" id="purchase-summary-cards"></div>
+            <div class="analytics-columns">
+              <section class="analytics-section">
+                <h3>Raw-material expenditure</h3>
+                <div class="analytics-chart" id="purchase-material-chart" aria-label="Expenditure by raw material chart"></div>
+                <div class="mini-table-wrap">
+                  <table><thead><tr><th>Raw material</th><th>Quantity</th><th>Expenditure</th></tr></thead><tbody id="purchase-material-table"></tbody></table>
+                </div>
+              </section>
+              <section class="analytics-section">
+                <h3>Vendor & monthly spend</h3>
+                <div class="mini-table-wrap">
+                  <table><thead><tr><th>Vendor</th><th>Orders</th><th>Expenditure</th></tr></thead><tbody id="purchase-vendor-table"></tbody></table>
+                </div>
+                <div class="mini-table-wrap">
+                  <table><thead><tr><th>Month</th><th>Orders</th><th>Expenditure</th></tr></thead><tbody id="purchase-month-table"></tbody></table>
+                </div>
+              </section>
+            </div>
+            <section class="analytics-section purchase-history">
+              <h3>Purchase history</h3>
+              <div class="mini-table-wrap">
+                <table><thead><tr><th>Date</th><th>Vendor</th><th>Material</th><th>Qty</th><th>Cost</th></tr></thead><tbody id="purchase-history-table"></tbody></table>
+              </div>
+            </section>
           </div>
+          <aside class="chat-panel">
+            <div class="chat-header"><div><h3>AI Purchase Assistant</h3><p>Ask about purchases, quantities, prices and vendors</p></div><button class="chat-clear" onclick="clearChat('purchases')" title="Clear chat history">Clear</button></div>
+            <div class="chat-messages" id="purchase-chat-messages"></div>
+            <form class="chat-form" onsubmit="sendChat(event, 'purchases')">
+              <input id="purchase-chat-input" type="text" maxlength="500" placeholder="Ask a natural-language question..." required>
+              <button type="submit">Send</button>
+            </form>
+          </aside>
         </div>
       </div>
     </section>
@@ -385,7 +394,7 @@
 
   </main>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=analytics-layout-20261129-2"></script>
 </body>
 </html>
 

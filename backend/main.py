@@ -19,6 +19,8 @@ from backend.mongo import (
 from backend.audit import (
     append_audit_record, verify_audit_chain, get_recent_audit_logs
 )
+from backend.sql import get_meal_analytics, get_purchase_analytics
+from backend.nlp import generate_analytics_report
 
 app = FastAPI(
     title="College Canteen Demand, Stock & Food-Waste Database System",
@@ -75,6 +77,11 @@ class FeedbackRequest(BaseModel):
     staff_id: Optional[int] = None
     source: str = "staff" # staff or student
     note_text: str
+
+class AnalyticsQuestionRequest(BaseModel):
+    context: str
+    question: str = Field(..., min_length=3, max_length=500)
+    history: List[dict] = Field(default_factory=list)
 
 # -------------------------------------------------------------
 # Health Check & Master Data
@@ -237,6 +244,37 @@ def submit_feedback(req: FeedbackRequest):
 @app.get("/api/feedback/{log_id}")
 def list_feedback_for_log(log_id: int):
     return get_feedback_for_log(log_id)
+
+# -------------------------------------------------------------
+# Analytics Dashboards & Conversational Reports
+# -------------------------------------------------------------
+@app.get("/api/analytics/meals")
+def analytics_meals():
+    return get_meal_analytics()
+
+@app.get("/api/analytics/purchases")
+def analytics_purchases():
+    return get_purchase_analytics()
+
+@app.post("/api/analytics/assistant")
+def analytics_assistant(req: AnalyticsQuestionRequest):
+    if req.context not in ("meals", "purchases"):
+        raise HTTPException(status_code=400, detail="Unknown analytics context.")
+    try:
+        report = generate_analytics_report(
+            context=req.context,
+            question=req.question,
+            history=req.history[-6:]
+        )
+        return {
+            "status": "success",
+            "context": req.context,
+            "report": report
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Unable to answer safely: {exc}")
 
 # -------------------------------------------------------------
 # Reporting & Insights (Views, Window Functions & Cross-Store Join)
