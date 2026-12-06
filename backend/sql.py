@@ -209,6 +209,27 @@ def get_meal_logs_for_date(meal_date: str):
             cur.execute(query, (meal_date,))
             return cur.fetchall()
 
+
+def get_prediction_history(item_id: int, meal_type: str, before_date: str):
+    query = """
+        SELECT m.meal_date, m.meal_type, ml.qty_prepared, ml.qty_sold,
+               ml.customer_count_est, COALESCE(SUM(w.qty_wasted), 0) AS qty_wasted
+        FROM meal_log ml
+        JOIN meal m ON m.meal_id = ml.meal_id
+        LEFT JOIN wastage_log w ON w.log_id = ml.log_id
+        WHERE ml.item_id = %s
+          AND m.meal_type = %s
+          AND m.meal_date < %s
+        GROUP BY m.meal_date, m.meal_type, ml.log_id, ml.qty_prepared,
+                 ml.qty_sold, ml.customer_count_est
+        ORDER BY m.meal_date DESC
+    """
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(query, (item_id, meal_type, before_date))
+            return cur.fetchall()
+
+
 def clear_operational_logs():
     with get_connection() as conn:
         with conn.cursor() as cur:

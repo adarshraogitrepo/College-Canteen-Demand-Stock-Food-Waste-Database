@@ -4,6 +4,7 @@ const API_BASE = "";
 document.addEventListener("DOMContentLoaded", () => {
   const today = new Date().toISOString().split("T")[0];
   if (document.getElementById("meal-date")) document.getElementById("meal-date").value = today;
+  if (document.getElementById("planner-date")) document.getElementById("planner-date").value = today;
   if (document.getElementById("ctx-date")) document.getElementById("ctx-date").value = today;
   if (document.getElementById("pur-date")) document.getElementById("pur-date").value = today;
 
@@ -64,6 +65,10 @@ async function loadMasterData() {
     const itemSelect = document.getElementById("meal-item");
     if (itemSelect) {
       itemSelect.innerHTML = items.map(i => `<option value="${i.item_id}">${i.name} (${i.category} - ${i.unit})</option>`).join("");
+    }
+    const plannerItemSelect = document.getElementById("planner-item");
+    if (plannerItemSelect) {
+      plannerItemSelect.innerHTML = items.map(i => `<option value="${i.item_id}">${escapeHtml(i.name)} (${escapeHtml(i.category)} - ${escapeHtml(i.unit)})</option>`).join("");
     }
 
     // Populate Staff
@@ -247,6 +252,99 @@ async function handleContext(e) {
     msg.style.display = "block";
     msg.textContent = `❌ ${err.message}`;
   }
+}
+
+let lastPreparationPrediction = null;
+
+async function handlePreparationPrediction(event) {
+  event.preventDefault();
+  const button = document.getElementById("planner-submit");
+  const message = document.getElementById("planner-msg");
+  const result = document.getElementById("planner-result");
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = "Calculating recommendation...";
+  message.style.display = "none";
+  result.innerHTML = "";
+
+  const payload = {
+    target_date: document.getElementById("planner-date").value,
+    meal_type: document.getElementById("planner-meal-type").value,
+    item_id: Number(document.getElementById("planner-item").value),
+    weather: document.getElementById("planner-weather").value,
+    is_holiday: document.getElementById("planner-holiday").checked,
+    exam_period: document.getElementById("planner-exam").checked,
+    special_event: document.getElementById("planner-event").value.trim(),
+    notes: document.getElementById("planner-notes").value.trim()
+  };
+
+  try {
+    const response = await fetch(`${API_BASE}/api/predictions/prepare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Could not calculate a preparation recommendation.");
+    lastPreparationPrediction = data;
+    renderPreparationPrediction(data);
+  } catch (error) {
+    message.className = "alert-msg error";
+    message.style.display = "block";
+    message.textContent = `❌ ${error.message}`;
+  } finally {
+    button.disabled = false;
+    button.textContent = originalText;
+  }
+}
+
+function renderPreparationPrediction(data) {
+  const result = document.getElementById("planner-result");
+  const estimate = data.estimate;
+  const itemName = escapeHtml(data.item.name);
+  const unit = escapeHtml(data.item.unit);
+
+  result.innerHTML = `
+    <section class="card planner-recommendation">
+      <div class="planner-result-heading">
+        <div>
+          <span class="planner-eyebrow">Preparation recommendation</span>
+          <h2>${itemName} · ${escapeHtml(data.meal_type)} · ${escapeHtml(data.target_date)}</h2>
+        </div>
+        <span class="planner-confidence">${escapeHtml(estimate.confidence)}</span>
+      </div>
+      <div class="planner-metrics">
+        <div class="planner-metric planner-primary-metric">
+          <span>Recommended preparation</span>
+          <strong>${formatNumber(estimate.recommended_preparation)} ${unit}</strong>
+          <small>Suggested range: ${formatNumber(estimate.preparation_range[0])}–${formatNumber(estimate.preparation_range[1])} ${unit}</small>
+        </div>
+        <div class="planner-metric">
+          <span>Estimated customers</span>
+          <strong>${formatNumber(estimate.estimated_customers)}</strong>
+          <small>Likely range: ${formatNumber(estimate.customers_range[0])}–${formatNumber(estimate.customers_range[1])}</small>
+        </div>
+        <div class="planner-metric">
+          <span>Expected ${itemName} demand</span>
+          <strong>${formatNumber(estimate.expected_item_demand)} ${unit}</strong>
+          <small>Demand range: ${formatNumber(estimate.demand_range[0])}–${formatNumber(estimate.demand_range[1])} ${unit}</small>
+        </div>
+      </div>
+      <button type="button" class="btn btn-primary" onclick="applyPreparationRecommendation()">Use recommendation in Meal Entry</button>
+      <p class="planner-field-note">This only copies the suggested quantity into Meal Entry. It does not save a meal log or alter operational records.</p>
+    </section>`;
+}
+
+function applyPreparationRecommendation() {
+  if (!lastPreparationPrediction) return;
+  const data = lastPreparationPrediction;
+  document.getElementById("meal-date").value = data.target_date;
+  document.getElementById("meal-type").value = data.meal_type;
+  document.getElementById("meal-item").value = String(data.item.item_id);
+  document.getElementById("meal-qty-prep").value = data.estimate.recommended_preparation;
+  document.getElementById("meal-customers").value = data.estimate.estimated_customers;
+  switchTab("tab-entry");
+  document.getElementById("meal-qty-sold").focus();
 }
 
 async function handleFeedback(e) {
