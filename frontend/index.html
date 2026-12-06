@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Canteen Demand, Stock & Food-Waste System</title>
-  <link rel="stylesheet" href="style.css?v=analytics-layout-20261129-2">
+  <link rel="stylesheet" href="style.css?v=preparation-planner-20261206-1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -25,6 +25,7 @@
     </div>
     <nav class="nav-tabs">
       <button class="tab-btn active" onclick="switchTab('tab-entry')">📝 Meal & Wastage Entry</button>
+      <button class="tab-btn" onclick="switchTab('tab-planner')">📈 Preparation Planner</button>
       <button class="tab-btn" onclick="switchTab('tab-context')">🌤️ Daily Context & Notes</button>
       <button class="tab-btn" onclick="switchTab('tab-purchases')">📦 Raw Purchases</button>
       <button class="tab-btn" onclick="switchTab('tab-reports')">📊 Analytics & Reports</button>
@@ -138,6 +139,79 @@
           <div id="wastage-msg" class="alert-msg"></div>
         </div>
       </div>
+    </section>
+
+    <!-- PREPARATION PLANNER -->
+    <section id="tab-planner" class="tab-panel">
+      <div class="planner-intro">
+        <div>
+          <h2>Preparation Planner</h2>
+          <p>Estimate customer footfall and food demand using meal sales, recorded wastage, and the planned day's context.</p>
+        </div>
+      </div>
+
+      <div class="card planner-form-card">
+        <form id="form-planner" onsubmit="handlePreparationPrediction(event)">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="planner-date">Planned Date</label>
+              <input type="date" id="planner-date" required>
+            </div>
+            <div class="form-group">
+              <label for="planner-meal-type">Meal Type</label>
+              <select id="planner-meal-type" required>
+                <option value="breakfast">Breakfast</option>
+                <option value="lunch" selected>Lunch</option>
+                <option value="snacks">Snacks</option>
+                <option value="dinner">Dinner</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="planner-item">Food Item</label>
+            <select id="planner-item" required></select>
+          </div>
+
+          <h3 class="planner-context-title">Daily Context</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="planner-weather">Weather</label>
+              <select id="planner-weather">
+                <option value="sunny">Sunny / Normal</option>
+                <option value="rainy">Rainy</option>
+                <option value="cloudy">Cloudy</option>
+                <option value="cold">Cold</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="planner-event">Special Campus Event</label>
+              <input type="text" id="planner-event" maxlength="120" placeholder="e.g. College Fest, Sports Day">
+            </div>
+          </div>
+
+          <div class="form-row checkbox-row planner-checkboxes">
+            <label class="checkbox-label">
+              <input type="checkbox" id="planner-holiday"> College Holiday
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="planner-exam"> Exam Period
+            </label>
+          </div>
+          <small class="planner-field-note">Select only one: college holiday, exam period, or special campus event.</small>
+
+          <div class="form-group">
+            <label for="planner-notes">Notes / Operational Anomalies</label>
+            <textarea id="planner-notes" rows="3" maxlength="500" placeholder="Optional notes for the planner and recommendation record"></textarea>
+            <small class="planner-field-note">Notes are included for reference and do not affect the numerical estimate.</small>
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="planner-submit">Get Preparation Recommendation</button>
+        </form>
+      </div>
+
+      <div id="planner-result" class="planner-result" aria-live="polite"></div>
+      <div id="planner-msg" class="alert-msg"></div>
     </section>
 
     <!-- TAB 2: DAILY CONTEXT & FEEDBACK -->
@@ -394,7 +468,7 @@
 
   </main>
 
-  <script src="app.js?v=analytics-layout-20261129-2"></script>
+  <script src="app.js?v=preparation-planner-20261206-1"></script>
 </body>
 </html>
 

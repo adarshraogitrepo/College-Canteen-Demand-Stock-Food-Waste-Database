@@ -1,5 +1,6 @@
 import os
-from typing import Optional, List
+from datetime import date
+from typing import Optional, List, Literal
 from fastapi import FastAPI, HTTPException, status
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,7 +11,8 @@ from backend.sql import (
     get_vendors, get_raw_materials, record_meal_log, record_wastage_log,
     record_purchase, get_weekday_leftover_report, get_recent_weekly_wastage,
     get_monthly_vendor_spend, get_consecutive_high_leftover_items,
-    get_meal_logs_for_date, get_connection, clear_operational_logs
+    get_meal_logs_for_date, get_connection, clear_operational_logs,
+    get_prediction_history, get_meal_analytics, get_purchase_analytics
 )
 from backend.mongo import (
     test_mongo_connection, upsert_daily_context, get_daily_context,
@@ -19,8 +21,8 @@ from backend.mongo import (
 from backend.audit import (
     append_audit_record, verify_audit_chain, get_recent_audit_logs
 )
-from backend.sql import get_meal_analytics, get_purchase_analytics
 from backend.nlp import generate_analytics_report
+from backend.prediction import predict_preparation
 
 app = FastAPI(
     title="College Canteen Demand, Stock & Food-Waste Database System",
@@ -83,6 +85,16 @@ class AnalyticsQuestionRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=500)
     history: List[dict] = Field(default_factory=list)
 
+class PreparationPredictionRequest(BaseModel):
+    target_date: date
+    meal_type: Literal["breakfast", "lunch", "snacks", "dinner"]
+    item_id: int
+    weather: Literal["sunny", "rainy", "cloudy", "cold"] = "sunny"
+    is_holiday: bool = False
+    exam_period: bool = False
+    special_event: str = Field(default="", max_length=120)
+    notes: str = Field(default="", max_length=500)
+
 # -------------------------------------------------------------
 # Health Check & Master Data
 # -------------------------------------------------------------
@@ -111,6 +123,50 @@ def list_vendors():
 @app.get("/api/master/raw-materials")
 def list_raw_materials():
     return get_raw_materials()
+
+@app.post("/api/predictions/prepare")
+def predict_meal_preparation(req: PreparationPredictionRequest):
+    scenario_count = sum((
+        req.is_holiday,
+        req.exam_period,
+        bool(req.special_event.strip()),
+    ))
+    if scenario_count > 1:
+        raise HTTPException(
+            status_code=422,
+            detail="Choose only one of college holiday, exam period, or special event.",
+        )
+
+    item = next((row for row in get_food_items() if int(row["item_id"]) == req.item_id), None)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Selected food item was not found.")
+
+    history = get_prediction_history(
+        req.item_id,
+        req.meal_type,
+        req.target_date.isoformat()
+    )
+    contexts = get_all_contexts()
+    context_by_date = {
+        str(row.get("date", ""))[:10]: row
+        for row in contexts
+        if row.get("date")
+    }
+
+    return predict_preparation(
+        item=item,
+        meal_type=req.meal_type,
+        target_date=req.target_date,
+        target_context={
+            "weather": req.weather,
+            "is_holiday": req.is_holiday,
+            "exam_period": req.exam_period,
+            "special_event": req.special_event,
+            "notes": req.notes,
+        },
+        actual_history=history,
+        historical_contexts=context_by_date,
+    )
 
 # -------------------------------------------------------------
 # Operational Data Entry (with Tamper-Evident Audit Logging)
